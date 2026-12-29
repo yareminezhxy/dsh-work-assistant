@@ -13,3 +13,10 @@ remote-tasks/
 qa/reports/
 coverage/
 AGENTS.local.md
+
+*.p12
+*.pfx
+*.sqlite
+*.db
+id_rsa
+id_ed25519

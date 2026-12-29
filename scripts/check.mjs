@@ -3,6 +3,7 @@ import {readdirSync,readFileSync,existsSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 const read=f=>readFileSync(f,'utf8')
+execFileSync(process.execPath,['scripts/privacy.mjs'], {stdio:'inherit'})
 const pkg=JSON.parse(read('package.json'))
 assert.ok(read('cordis.patch.yml').includes(pkg.name))
 assert.ok(read('LICENSE').includes('MIT License'))
