@@ -1,0 +1,15 @@
+.DS_Store
+node_modules/
+.env*
+*.pem
+*.key
+*.log
+*.bak
+*.tgz
+.dsh/
+.state/
+state.json
+remote-tasks/
+qa/reports/
+coverage/
+AGENTS.local.md

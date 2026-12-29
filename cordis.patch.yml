@@ -1,0 +1,4 @@
+- insert:
+    - id: work-assistant
+      name: '@local/dsh-work-assistant'
+      config: {}

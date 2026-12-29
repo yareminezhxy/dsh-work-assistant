@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="wa-star-gradient" x1="8" y1="6" x2="29" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3D8BFF"/>
+      <stop offset="1" stop-color="#2AB5A5"/>
+    </linearGradient>
+  </defs>
+  <path d="M17.8 4.5C17.8 11.4 14.67 15.5 8 17.5C14.67 19.5 17.8 23.6 17.8 30.5C17.8 23.6 20.93 19.5 27.6 17.5C20.93 15.5 17.8 11.4 17.8 4.5Z" fill="url(#wa-star-gradient)"/>
+  <path d="M27.2 5.3C27.2 8.1 25.86 9.76 23.2 10.6C25.86 11.44 27.2 13.1 27.2 15.9C27.2 13.1 28.54 11.44 31.2 10.6C28.54 9.76 27.2 8.1 27.2 5.3Z" fill="#58B7DE"/>
+  <circle cx="6.4" cy="29" r="1.7" fill="#2D9CA8"/>
+</svg>

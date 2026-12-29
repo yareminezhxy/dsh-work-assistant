@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Work assistant",
+    "description": "A persistent conversation work assistant in the left sidebar. Opening it goes straight to a chat window that restores the most recent conversation, lists past conversations for switching or continuing, and supports New chat; replies stream in the same window. Memory & settings holds persona and tone, focused long-term and short-term memories with a confirmation inbox, growth goals and check-ins for IT, AI, workplace skills, or thinking, and review reminders. Chats reuse DSH search, meetings, documents, coding, analytics, and connectors; reminders reuse DSH scheduled tasks. Settings and memories are stored locally with optional manual sync to a private Gitee repository; relevant persona, memory, and goal context is sent to the active model during conversations. Disabling the plugin stops prompt injection but keeps local data."
+  }
+}

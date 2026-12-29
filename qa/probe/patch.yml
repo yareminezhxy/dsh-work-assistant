@@ -1,0 +1,3 @@
+- insert:
+    - id: wa-probe
+      name: '@local/wa-probe'

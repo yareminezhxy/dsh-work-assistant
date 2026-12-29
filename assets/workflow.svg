@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" role="img" aria-labelledby="title desc">
+<title id="title">DSH 工作助理 · 多项目调度示意</title>
+<desc id="desc">一个飞书私聊逐条提交任务，工作助理分配给两个独立项目，在桌面继续对话。</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#101c37"/><stop offset="1" stop-color="#102d33"/></linearGradient>
+ <path id="flow" d="M284 151H360M580 151H619Q635 151 635 135V120Q635 105 650 105H703M619 151Q635 151 635 167V182Q635 197 650 197H703"/>
+ <style>text{font-family:system-ui,sans-serif;fill:#eef7ff;font-size:17px}.small{font-size:14px;fill:#99c9d6}.flow{stroke-dasharray:5 12;animation:move 1.6s linear infinite}@keyframes move{to{stroke-dashoffset:-34}}@media(prefers-reduced-motion:reduce){.flow{animation:none}}</style>
+</defs>
+<rect width="960" height="260" rx="18" fill="url(#bg)"/>
+<path fill="#5fe1c4" d="M46 17Q48 35 62 36Q48 37 46 55Q44 37 30 36Q44 35 46 17"/>
+<text x="77" y="44" style="font-weight:700;font-size:23px">DSH 工作助理</text>
+<text x="919" y="43" text-anchor="end" class="small">逐条派发 · 并行开发 · 桌面接管</text>
+<g fill="none" stroke-width="2"><use href="#flow" stroke="#326070"/><use href="#flow" class="flow" stroke="#65eedb"/></g>
+<g stroke="#3c586a" fill="#172b40"><rect x="40" y="86" width="244" height="130" rx="13"/><rect x="360" y="103" width="220" height="96" rx="13" stroke="#49bcac"/><rect x="703" y="70" width="215" height="70" rx="12"/><rect x="703" y="162" width="215" height="70" rx="12"/></g>
+<text x="62" y="115" class="small">飞书私聊</text><text x="62" y="154">前端：检查构建</text><text x="62" y="188">后端：补充单元测试</text>
+<g text-anchor="middle"><text x="470" y="143">工作助理</text><text x="470" y="173" class="small">核对权限与目录冲突</text>
+<text x="810" y="101">前端项目</text><text x="810" y="124" class="small">DSH 会话 A</text><text x="810" y="193">后端项目</text><text x="810" y="216" class="small">DSH 会话 B</text></g></svg>
