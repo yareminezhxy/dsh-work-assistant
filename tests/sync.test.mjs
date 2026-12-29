@@ -98,6 +98,10 @@ test('changed local state and competing pushes invalidate previews without overw
 test('sensitive persona, malformed or extra payload fields and wrong schema are refused', async t => {
   const { device, tree } = setup(t)
   const a = device('a')
+  for (const prefix of ['github_pat_', 'xoxb-']) {
+    a.store.updateProfile({ principles: prefix + 'a'.repeat(40) })
+    await assert.rejects(a.preview('push'), /密钥/)
+  }
   a.store.updateProfile({ principles: 'password=should-not-upload' })
   await assert.rejects(a.preview('push'), /密钥/)
   a.store.updateProfile({ principles: '测试原则' })
