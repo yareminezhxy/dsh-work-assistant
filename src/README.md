@@ -17,6 +17,6 @@
 
 ## 修改流程
 
-宿主使用 ES 模块，直接修改对应文件。浏览器端各文件是同一个 DSH factory 的源码片段，共享作用域。新增文件需登记到 [order.json](client/order.json)，不要在片段中添加顶层 import 或重复声明。修改后运行 npm run build 并提交生成的根目录 client.js。入口模板负责宿主注册，根目录产物可直接加载，无需用户安装构建工具。
+宿主使用 ES 模块，直接修改对应文件。浏览器端各文件是同一个 DSH factory 的源码片段，共享作用域。新增文件需登记到 [order.json](client/order.json)，不要在片段中添加顶层 import 或重复声明。修改后运行 npm run build 并提交生成的dist/client.js。入口模板负责宿主注册，根目录产物可直接加载，无需用户安装构建工具。
 
 例如修改自动召回的阈值，检查 [recall.js](host/context/recall.js)、[相关测试](../tests/recall.test.mjs) 和 [远程设置](client/remote/settings.js)。修改会涉及隐私说明时，同步更新 [数据边界](../PRIVACY.md)。

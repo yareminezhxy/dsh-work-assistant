@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import vm from 'node:vm'
 
-const source = readFileSync(join(import.meta.dirname, '..', 'client.js'), 'utf8')
+const source = readFileSync(join(import.meta.dirname, '..', 'dist/client.js'), 'utf8')
 
 function loadClient(options = {}) {
   let captured

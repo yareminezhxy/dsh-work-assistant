@@ -618,7 +618,7 @@ test('desktop approvals stay on desktop and busy sessions reject remote submissi
 test('desktop native navigation checks the expected workspace, archive, visibility and late attachment', async () => {
   const { runInNewContext } = await import('node:vm')
   let spec
-  runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+  runInNewContext(readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load(s) { spec = s } } }, setTimeout, clearTimeout,
   })
   const api = spec.factory(() => ({})).__test

@@ -1,13 +1,13 @@
 {
   "name": "@local/dsh-work-assistant",
-  "version": "1.7.0-rc.2",
+  "version": "1.7.0-rc.3",
   "private": true,
   "description": "带左侧栏入口的工作助理：持续对话、人格与分层记忆、成长督导、日程提醒，飞书远程助理与附件收发、任务中心和 Gitee 手动同步。",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
+    "./client": "./dist/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -16,7 +16,7 @@
   "files": [
     "index.js",
     "src/host",
-    "client.js",
+    "dist/client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

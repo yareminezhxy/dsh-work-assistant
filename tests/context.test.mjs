@@ -231,7 +231,7 @@ test('task detail exposes usage and sessionController presence without claiming 
 test('workspace preview restricts metadata to visible members, orders by date, and never reads bodies', async () => {
   const { readFileSync } = await import('node:fs')
   const { runInNewContext } = await import('node:vm')
-  const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const client = readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8')
   const helpers = client.slice(client.indexOf('    function shortSessionId('), client.indexOf('    function NativeWorkspaceBrowser('))
   const { nativeVisibleSessions, nativeSessionTitle } = runInNewContext(
     helpers + '\n({ nativeVisibleSessions, nativeSessionTitle })', { Set })

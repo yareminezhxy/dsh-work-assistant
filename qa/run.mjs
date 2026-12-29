@@ -12,7 +12,7 @@ const digest=files=>{
 const cases=read('qa/cases.json')
 const version=read('package.json').version
 const suite=digest(['qa/cases.json','qa/score.mjs','qa/README.md'])
-const build=digest(['client.js','index.js','package.json','cordis.patch.yml',...readdirSync('src/host',{recursive:true}).filter(f=>/\.m?js$/.test(f)).map(f=>'src/host/'+f)])
+const build=digest(['dist/client.js','index.js','package.json','cordis.patch.yml',...readdirSync('src/host',{recursive:true}).filter(f=>/\.m?js$/.test(f)).map(f=>'src/host/'+f)])
 const dir='qa/reports/'
 mkdirSync(dir,{recursive:true})
 const now=new Date().toISOString()

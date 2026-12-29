@@ -4,6 +4,18 @@
 
 从源码根目录运行 npm start。启动器在临时配置的 node_modules 下链接本仓库，用 cordis.patch.yml 加载插件，不修改原 profile。入口见 [README](../README.md)。固定回复只用于自动验收，交互试用需要自行配置模型。
 
+## GitHub 安装与更新
+
+在 GitHub 的提交页面复制要安装版本的完整 40 位提交 ID。对照 package.json 确认版本。使用支持 Git 的 DSH 插件管理器安装下列地址，把末尾的 COMMIT 替换为该 ID。
+
+```text
+git+https://github.com/yareminezhxy/dsh-work-assistant.git#COMMIT
+```
+
+首次安装后确认插件已启用。已有本地链接的用户先备份配置，避免同时注册两个相同 ID 的插件。切换安装来源后核对插件列表和版本，等任务结束再重启 DSH。源码目录的编辑不会自动改变已安装的 Git 副本。
+
+更新时选择同一仓库中版本号更高的提交，按宿主提示确认来源和版本。如果宿主没有发现新版本，可在插件管理器中指定完整的新 Git 地址。固定提交不会自动追踪 main。回退前先保存用户数据，通过插件管理器重新安装上次已验证的提交并恢复匹配的备份。
+
 ## 桌面插件
 
 先备份 DSH 数据并保留上一版源码。在支持本地插件包的 DSH 插件管理器中选择本地源码目录（包含 package.json 和 cordis.patch.yml），启用 @local/dsh-work-assistant。若宿主没有本地安装入口，请使用独立试用，避免手改宿主清单。桌面安装步骤仍需在全新用户环境复验。

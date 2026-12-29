@@ -7,7 +7,7 @@ const pkg=JSON.parse(read('package.json'))
 assert.ok(read('cordis.patch.yml').includes(pkg.name))
 assert.ok(read('LICENSE').includes('MIT License'))
 execFileSync(process.execPath,['scripts/build.mjs','--check'])
-const code=['client.js','index.js',...['src','qa','tests','scripts'].flatMap(d=>readdirSync(d,{recursive:true}).filter(f=>/\.m?js$/.test(f)).map(f=>d+'/'+f))]
+const code=['dist/client.js','index.js',...['src','qa','tests','scripts'].flatMap(d=>readdirSync(d,{recursive:true}).filter(f=>/\.m?js$/.test(f)).map(f=>d+'/'+f))]
 for(const f of code) execFileSync(process.execPath,['--check',f])
 for(const f of readdirSync('locale')) JSON.parse(read('locale/'+f))
 for(const f of ['README.md','README.en.md','CHANGELOG.md','CONTRIBUTING.md','docs/install.md','src/README.md','docs/release-review.md']){

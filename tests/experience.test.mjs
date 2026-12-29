@@ -36,13 +36,13 @@ test('experience draft prefers one solution/root-cause/conclusion sentence and s
 })
 
 test('client dictionaries stay bilingual and rely on the server draft endpoint', () => {
-  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8')
   let spec
   const context = {
     window: { __ModuleLoader__: { load(value) { spec = value } } },
     console, setTimeout, clearTimeout, setInterval, clearInterval,
   }
-  vm.runInNewContext(source, context, { filename: 'client.js' })
+  vm.runInNewContext(source, context, { filename: 'dist/client.js' })
   const React = {
     createElement: () => ({}), useState: () => [], useEffect() {}, useMemo() {},
     useRef() {}, useCallback() {}, useId: () => '', useSyncExternalStore() {},
