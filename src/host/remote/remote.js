@@ -635,14 +635,20 @@ export class RemoteAssistantService {
       } catch {}
       return this.safeSend(origin.chatId,'项目命令未执行，请核对授权和参数。','project-'+origin.messageId)
     }
-    const fileCommand = /^\/(files|send|preview)\s+#?(\d+)(?:\s+(\d+))?$/i.exec(text)
+    const preview = /^预览(?:任务)?\s*#?(\d+)(?:\s*第\s*(\d+)\s*(?:个|份)(?:文件)?)?[。！]?$/.exec(text)
+    const fileCommand = preview ? [text, 'preview', preview[1], preview[2]] : /^\/(files|send|preview)\s+#?(\d+)(?:\s+(\d+))?$/i.exec(text)
     if (fileCommand) {
       const row = this.tasks.rows.get(Number(fileCommand[2]))
       try {
         if (!row || row.bindingId !== binding.id || !this.canReadTask(row) || !row.files?.length) throw new AssistantInputError('没有可回传的成果。')
         if (fileCommand[1].toLowerCase() === 'files') {
           await this.safeSend(binding.chatId, this.fileList(row), 'files')
-        } else await this.sendTaskFile(row, Number(fileCommand[3]), fileCommand[1].toLowerCase() === 'preview')
+        } else if (fileCommand[1].toLowerCase() === 'preview' && !fileCommand[3] && row.files.length > 1) {
+          await this.safeSend(binding.chatId, this.fileList(row), event.messageId)
+        } else {
+          const isPreview = fileCommand[1].toLowerCase() === 'preview'
+          await this.sendTaskFile(row, Number(fileCommand[3] ?? (isPreview ? 1 : 0)), isPreview)
+        }
       } catch (e) {
         if (this.isBound(binding.id)) await this.safeSend(binding.chatId, e.message, 'file-error')
       }
@@ -745,7 +751,7 @@ export class RemoteAssistantService {
   fileList(row) {
     return [`#${row.id} 成果（按编号回传）：`,
       ...row.files.map((file, i) => `${i + 1}. ${file.name} · ${Math.ceil(file.size / 1024)} KB`),
-      `预览文本或图片 /preview ${row.id} 1，发送 /send ${row.id} 1 获取第 1 个文件。`].join('\n')
+      `回复「预览 #${row.id} 第1个」查看内容，或 /send ${row.id} 1 获取原件。`].join('\n')
   }
 
   async sendTaskFile(row, number, preview = false) {
@@ -830,7 +836,9 @@ export class RemoteAssistantService {
     const ack = item.delivery ? '正在补发结果。' : row.resource ? '正在接收附件。'
       : row.sourceIds?.length ? '已关联附件 ' + row.sourceIds.map(id => '#' + id).join('、') + '。'
         : '已收到，交给工作助理处理。'
-    await this.safeSend(item.chatId, `#${row.id} ${ack}`, `ack-${item.messageId}`)
+    if (!row.resource || row.resource.caption || item.delivery || this.turn || this.queue.length > 1) {
+      await this.safeSend(item.chatId, `#${row.id} ${ack}`, `ack-${item.messageId}`)
+    }
     void this.drain()
   }
 

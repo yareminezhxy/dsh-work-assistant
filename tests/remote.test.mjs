@@ -525,6 +525,10 @@ test('only listed task outputs can be sent, by explicit action, to the original 
   await f.idle()
   assert.equal(f.remote.tasks.detail(1).files.length, 1)
   assert.equal(f.gateway.sent.at(-1).format, 'card')
+  await f.send('预览 #1 第1个')
+  assert.match(f.gateway.sent.at(-1).text, /报告.csv/)
+  await f.send('预览任务1')
+  assert.match(f.gateway.sent.at(-1).text, /1,2/)
   await f.send('/preview 1 1')
   assert.match(f.gateway.sent.at(-1).text, /预览.*报告.csv\n1,2/)
   assert.equal(sent.length, 0)
@@ -613,4 +617,37 @@ test('a caption and its image run together, follow-ups clarify ambiguous referen
   await f.idle()
   assert.match(f.gateway.sent.at(-1).text, /多个匹配/)
   await f.store.flush()
+})
+
+test('document preview sends only a PNG or fails closed without uploading the source', async t => {
+  const { createOutput, collectOutputs, sendOutput } = await import('../src/host/remote/attachments.js')
+  const fs = await import('node:fs/promises')
+  const { basename } = await import('node:path')
+  const workspace = await fs.realpath(mkdtempSync(join(tmpdir(), 'wa-doc-test-')))
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }))
+  const dir = await createOutput(workspace, 1)
+  if (process.platform === 'darwin') {
+    const { execFileSync } = await import('node:child_process')
+    execFileSync('/usr/bin/textutil', ['-convert', 'docx', '-stdin', '-format', 'txt', '-output', join(dir, 'sample.docx')], { input: 'Sample preview 42' })
+  } else await fs.writeFile(join(dir, 'sample.pdf'), 'placeholder')
+  const { files } = await collectOutputs(dir)
+  const row = { id: 1, workspace, files, outputDir: basename(dir) }
+  let temp
+  const gateway = { async sendAttachment({ type, cwd, name }) {
+    temp = cwd
+    assert.equal(type, 'image')
+    assert.deepEqual(await fs.readdir(cwd), [name])
+    assert.equal((await fs.readFile(join(cwd, name))).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  } }
+  const preview = () => sendOutput(row, 1, gateway, 'demo', new AbortController().signal, true)
+  if (process.platform === 'darwin') {
+    await preview()
+    assert.ok(temp)
+    await assert.rejects(fs.stat(temp), { code: 'ENOENT' })
+  } else {
+    await assert.rejects(preview(), /无法生成文档预览/)
+    assert.equal(temp, undefined)
+  }
+  await fs.writeFile(join(dir, files[0].name), 'changed')
+  await assert.rejects(preview(), /已变化/)
 })

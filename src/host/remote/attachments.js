@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { constants } from 'node:fs'
 import { lstat, mkdir, mkdtemp, open, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
@@ -124,7 +126,7 @@ export async function sendOutput(row, number, gateway, chatId, signal, preview =
   const type = checkType(file.name, data)
   if (preview && type !== 'image') {
     if (!['txt', 'md', 'json', 'csv', 'tsv'].includes(extension(file.name))) {
-      fail('该格式暂不支持聊天预览。请发送 /send ' + row.id + ' ' + number + ' 获取原件。')
+      return sendThumbnail(data, extension(file.name), row.id, number, gateway, chatId, signal)
     }
     let text
     try {
@@ -143,4 +145,32 @@ export async function sendOutput(row, number, gateway, chatId, signal, preview =
     signal.throwIfAborted()
     await gateway.sendAttachment({ chatId, type, cwd, name: file.name, signal, idempotencyKey: randomUUID() })
   } finally { await rm(cwd, { recursive: true, force: true }) }
+}
+
+
+// Render only the verified bytes, with a neutral name and no neighbouring files.
+async function sendThumbnail(data, ext, id, number, gateway, chatId, signal) {
+  const unavailable = () => fail('无法生成文档预览。发送 /send ' + id + ' ' + number + ' 获取原件。')
+  if (process.platform !== 'darwin') unavailable()
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'wa-preview-')))
+  const source = 'document.' + ext
+  const name = source + '.png'
+  try {
+    try {
+      signal.throwIfAborted()
+      await writeFile(join(cwd, source), data, { mode: 0o600, flag: 'wx' })
+      await promisify(execFile)('/usr/bin/qlmanage', ['-t', '-s', '1600', '-o', cwd, join(cwd, source)],
+        { cwd, signal, timeout: 15000, maxBuffer: 65536 })
+      const png = await readRegular(join(cwd, name), cwd)
+      if (imageType(png) !== 'png') unavailable()
+    } catch {
+      signal.throwIfAborted()
+      unavailable()
+    }
+    await rm(join(cwd, source))
+    signal.throwIfAborted()
+    await gateway.sendAttachment({ chatId, type: 'image', name, cwd, signal, idempotencyKey: randomUUID() })
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
 }
