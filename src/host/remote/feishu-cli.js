@@ -229,13 +229,14 @@ export class FeishuCliGateway {
   }
 
 
-  async sendMessage({ chatId, text, idempotencyKey, format, files, taskId, signal }) {
+  async sendMessage({ chatId, text, idempotencyKey, format, files, taskId, signal, taskControls }) {
     if (typeof chatId !== 'string' || chatId.length === 0) throw new Error('缺少飞书会话 ID。')
     if (typeof text !== 'string' || text.length === 0) throw new Error('不能发送空消息。')
+    const controls = this.cardListener?.ready ? taskControls : undefined
     const args = [
       'im', '+messages-send', '--as', 'bot',
       '--chat-id', chatId,
-      ...messageArgs(text, format, this.cardListener?.ready ? files : undefined, taskId),
+      ...messageArgs(text, format, this.cardListener?.ready ? files : undefined, taskId, controls),
     ]
     if (typeof idempotencyKey === 'string' && idempotencyKey.length > 0) {
       args.push('--idempotency-key', idempotencyKey.slice(0, 50))
@@ -267,7 +268,21 @@ export class FeishuCliGateway {
 }
 
 // Explicit JSON avoids the CLI's automatic Markdown image downloads.
-export function messageArgs(text, format, files, taskId) {
+export function messageArgs(text, format, files, taskId, taskControls) {
+  if (taskControls?.operations.length) {
+    const labels = { status: '查看状态', stop: '停止', retry: '重试', resend: '补发结果' }
+    const actions = taskControls.operations.map(operation => ({
+      tag: 'button', type: 'default',
+      text: { tag: 'plain_text', content: labels[operation] },
+      value: { source: 'work-assistant-task', operation: operation === 'resend' ? 'retry' : operation,
+        taskId: taskControls.id, attempt: taskControls.attempt },
+    }))
+    const card = {
+      header: { template: 'blue', title: { tag: 'plain_text', content: `#${taskControls.id} · ${taskControls.label}` } },
+      elements: [{ tag: 'div', text: { tag: 'plain_text', content: text } }, { tag: 'action', actions }],
+    }
+    return ['--msg-type', 'interactive', '--content', JSON.stringify(card)]
+  }
   if (format === 'card') {
     const card = { header: { template: 'blue', title: { tag: 'plain_text', content: '工作助理 · 任务成果' } },
       elements: [{ tag: 'div', text: { tag: 'plain_text', content: text } }] }

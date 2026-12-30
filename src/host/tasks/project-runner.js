@@ -152,8 +152,9 @@ export class ProjectRunner {
       const reason = this.waitLabel(h.tasks.rows.get(item.taskId))
       return '#' + item.taskId + ' ' + item.project.alias + (reason ? ' 排队中（'+reason+'）' : ' 已开始准备')
     })
+    const controls = turns.length === 1 ? h.taskControls?.(h.tasks.rows.get(turns[0].item.taskId)) : undefined
     if (h.isBound(origin.bindingId)) await h.safeSend(origin.chatId,
-      (jobs.length>1 ? batchId+'\n' : '')+lines.join('\n'),batchId)
+      (jobs.length > 1 ? batchId + '\n' : '') + lines.join('\n'), batchId, controls)
   }
   pump() {
     const h = this.host

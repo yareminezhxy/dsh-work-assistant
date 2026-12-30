@@ -550,9 +550,9 @@ export class RemoteAssistantService {
     }
   }
 
-  async safeSend(chatId, text, keyHint = '') {
+  async safeSend(chatId, text, keyHint = '', taskControls) {
     try {
-      await this.sendText(chatId, text, keyHint)
+      await this.sendText(chatId, text, keyHint, taskControls)
       return true
     } catch (error) {
       this.lastError = `发送飞书消息失败：${error?.message || String(error)}`
@@ -561,13 +561,13 @@ export class RemoteAssistantService {
     }
   }
 
-  async sendText(chatId, text, keyHint = '') {
+  async sendText(chatId, text, keyHint = '', taskControls) {
     if (!this.gateway) throw new Error('飞书通道尚未连接。')
     const chunks = splitRemoteText(text)
     for (let index = 0; index < chunks.length; index += 1) {
       const hint = String(keyHint || 'msg').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12) || 'msg'
       const key = `${hint}-${this.instanceNonce}-${randomUUID().slice(0, 8)}-${index}`.slice(0, 50)
-      await this.gateway.sendMessage({ chatId, text: chunks[index], idempotencyKey: key })
+      await this.gateway.sendMessage({ chatId, text: chunks[index], idempotencyKey: key, taskControls: index === 0 ? taskControls : undefined })
     }
   }
 
@@ -764,8 +764,11 @@ export class RemoteAssistantService {
     if (!binding || typeof raw.action_value !== 'string' || raw.action_value.length > 1024) return
     let action
     try { action = JSON.parse(raw.action_value) } catch { return }
-    if (action?.source !== 'work-assistant-output' || !['preview', 'send'].includes(action.operation) ||
-      !Number.isSafeInteger(action.taskId) || !Number.isSafeInteger(action.number)) return
+    const fileAction = action?.source === 'work-assistant-output' &&
+      ['preview', 'send'].includes(action.operation) && Number.isSafeInteger(action.number)
+    const taskAction = action?.source === 'work-assistant-task' &&
+      ['status', 'stop', 'retry'].includes(action.operation)
+    if ((!fileAction && !taskAction) || !Number.isSafeInteger(action.taskId)) return
     const row = this.tasks.rows.get(action.taskId)
     if (!row || row.bindingId !== binding.id || !this.canReadTask(row)) return
     const key = 'card:' + raw.event_id
@@ -776,11 +779,31 @@ export class RemoteAssistantService {
     if (remote.recentEvents.length > 500) remote.recentEvents.shift()
     try {
       await this.persistOrThrow()
-      await this.sendTaskFile(row, action.number, action.operation === 'preview')
+      const current = this.tasks.rows.get(row.id)
+      if (!this.isBound(binding.id) || current?.bindingId !== binding.id || !this.canReadTask(current)) return
+      if (fileAction) return await this.sendTaskFile(current, action.number, action.operation === 'preview')
+      if (action.operation !== 'status' && action.attempt !== current.attempts) {
+        return await this.safeSend(binding.chatId, `#${current.id} 已进入新一轮，请使用最新卡片。`, key,
+          this.taskControls(current))
+      }
+      if (action.operation === 'retry') return await this.retryTask(current, key)
+      if (action.operation === 'stop') {
+        this.stopTask(current.id)
+        return await this.safeSend(binding.chatId, `#${current.id} 已请求停止。`, key)
+      }
+      return await this.safeSend(binding.chatId, `#${current.id} · ${TASK_LABELS[current.status]}`, key,
+        this.taskControls(current))
     } catch (error) {
       if (this.isBound(binding.id)) await this.safeSend(binding.chatId,
         error instanceof AssistantInputError ? error.message : '卡片操作未完成，请重试。', key)
     }
+  }
+
+  taskControls(row) {
+    const operations = ['status']
+    if (this.tasks.summary(row).active) operations.push('stop')
+    else if (this.tasks.canRetry(row)) operations.push(row.status === 'undelivered' ? 'resend' : 'retry')
+    return { id: row.id, attempt: row.attempts, label: TASK_LABELS[row.status], operations }
   }
 
   async sendTaskFile(row, number, preview = false) {
@@ -866,7 +889,7 @@ export class RemoteAssistantService {
       : row.sourceIds?.length ? '已关联附件 ' + row.sourceIds.map(id => '#' + id).join('、') + '。'
         : '已收到，交给工作助理处理。'
     if (!row.resource || row.resource.caption || item.delivery || this.turn || this.queue.length > 1) {
-      await this.safeSend(item.chatId, `#${row.id} ${ack}`, `ack-${item.messageId}`)
+      await this.safeSend(item.chatId, `#${row.id} ${ack}`, `ack-${item.messageId}`, this.taskControls(row))
     }
     void this.drain()
   }
@@ -912,7 +935,7 @@ export class RemoteAssistantService {
             this.lastError = error?.message || String(error)
             this.log.warn?.('[work-assistant] remote turn failed', error)
             await this.safeSend(item.chatId, `${advice}
-${this.lastError}`, `err-${item.id}`)
+${this.lastError}`, `err-${item.id}`, this.taskControls(this.tasks.rows.get(item.taskId)))
           }
         } finally {
           await this.turn.cancellation

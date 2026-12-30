@@ -406,6 +406,12 @@ test('queued tasks survive restart but submitted tasks require manual review, ne
   await f.store.flush()
 })
 
+function taskButton(taskId, operation, attempt) {
+  return { type: 'card.action.trigger', action_tag: 'button', host: 'im_message',
+    event_id: `button-${taskId}-${operation}-${attempt}`, chat_id: 'oc_owner', operator_id: 'ou_owner',
+    action_value: JSON.stringify({ source: 'work-assistant-task', taskId, operation, attempt }) }
+}
+
 test('single task cancellation leaves other queued tasks intact and checks binding', async t => {
   const f = await connected(t)
   f.store.addRemoteBinding({ userId: 'other', chatId: 'other-chat' })
@@ -415,10 +421,17 @@ test('single task cancellation leaves other queued tasks intact and checks bindi
   await f.send('one')
   await t.waitFor(() => assert.equal(f.sessionController.prompts.length, 1))
   await f.send('two')
+  const controls = f.gateway.sent.at(-1).taskControls
+  assert.deepEqual(controls.operations, ['status', 'stop'])
   await f.send('three')
-  await f.send('/stop 2', { senderId: 'other', chatId: 'other-chat' })
+  const action = taskButton(2, 'stop', controls.attempt)
+  await f.remote.handleEvent({ ...action, operator_id: 'other' })
+  await f.remote.handleEvent({ ...taskButton(2, 'stop', controls.attempt - 1), event_id: 'stale-card' })
   assert.equal(f.remote.tasks.detail(2).status, 'queued')
-  await f.send('/stop 2')
+  await f.remote.handleEvent(action)
+  const messages = f.gateway.sent.length
+  await f.remote.handleEvent(action)
+  assert.equal(f.gateway.sent.length, messages)
   assert.equal(f.remote.tasks.detail(2).status, 'cancelled')
   assert.equal(f.remote.snapshot().queueLength, 1)
   gate.resolve()
@@ -444,7 +457,9 @@ test('numbered retry after restart resumes unsent chunks and never repeats execu
   await restartTasks(f)
   assert.equal(f.remote.tasks.detail(1).status, 'undelivered')
   assert.equal(f.remote.tasks.detail(1).sent, 1)
-  await f.send('/retry 1')
+  const failed = attempts.find(m => m.taskControls?.operations.includes('resend'))
+  assert.ok(failed)
+  await f.remote.handleEvent(taskButton(1, 'retry', failed.taskControls.attempt))
   await f.idle()
   assert.equal(f.sessionController.prompts.length, 1)
   assert.equal(attempts.filter(m => m.text.startsWith('aaa')).length, 1)
