@@ -84,6 +84,26 @@ function clampDetail(value) {
   return text.length > 600 ? `${text.slice(0, 600)}…` : text
 }
 
+export function imageCaption(raw) {
+  if (!raw || raw.length > 8000) return ''
+  let text = raw
+  if (raw.trimStart().startsWith('{')) {
+    try {
+      const post = JSON.parse(raw)
+      const rows = (post.zh_cn || post.en_us || post).content
+      text = rows.map(row => row.map(part => {
+        if (part.tag === 'img' && /^img_[\w-]+$/.test(part.image_key)) return '![](' + part.image_key + ')'
+        if (part.tag === 'text' && typeof part.text === 'string') return part.text
+        throw new Error()
+      }).join('')).join('\n')
+    } catch { return '' }
+  }
+  const images = /!\[[^\]\n]*\]\(img_[\w-]+\)/g
+  if (text.match(images)?.length !== 1) return ''
+  const caption = text.replace(images, '').trim()
+  return caption.startsWith('/') || /<file\b|<img\b|!\[/.test(caption) ? '' : caption
+}
+
 export function normalizeFeishuEvent(raw) {
   if (!isRecord(raw)) return null
   const messageType = typeof raw.message_type === 'string' ? raw.message_type : ''
@@ -595,6 +615,9 @@ export class RemoteAssistantService {
 
     const origin = { bindingId: binding.id, chatId: binding.chatId, userId: binding.userId, messageId: event.messageId }
     if (event.messageType === 'post') {
+      const caption = imageCaption(event.text)
+      if (caption) return this.enqueuePrompt({ ...origin, text: caption,
+        resource: { type: 'image', messageId: event.messageId, caption: true } })
       return this.safeSend(binding.chatId, '图文或富文本消息尚未处理。请先单独发送图片或文件，再发纯文字说明。多张图片可以连续发送。', event.messageId)
     }
     if (incoming) {
@@ -700,10 +723,21 @@ export class RemoteAssistantService {
     }
     const sourceIds = []
     for (const row of this.tasks.recent(binding.id)) {
-      if (!row.resource || row.workspace !== remote.workspace || this.now() - row.createdAt > 15 * 60000) break
+      if (!row.resource || row.resource.caption || row.workspace !== remote.workspace || this.now() - row.createdAt > 15 * 60000) break
       if (['cancelled', 'failed'].includes(row.status)) break
       sourceIds.unshift(row.id)
       if (sourceIds.length >= 10) break
+    }
+    const reference = /(?:刚才|之前|上一|这)(?:发的|的)?(?:那|这)?(?:张|个|份)?(图片|图|表格|文件|附件)/.exec(text)
+    if (reference && !sourceIds.length) {
+      const kind = reference[1]
+      const recent = this.tasks.recent(binding.id).filter(r => r.workspace === remote.workspace &&
+        r.input && r.status === 'completed' && this.now() - r.createdAt < 15 * 60000 &&
+        (kind === '附件' || (kind === '表格' ? /\.(csv|tsv|xlsx?)$/i.test(r.input.name)
+          : r.input.type === (kind.startsWith('图') ? 'image' : 'file'))))
+      if (recent.length === 1) sourceIds.push(recent[0].id)
+      else if (recent.length > 1) return this.safeSend(binding.chatId,
+        '有多个匹配附件，请用 /use 编号 说明要求：\n' + recent.slice(0, 5).map(r => '#' + r.id + ' ' + r.input.name).join('\n'), event.messageId)
     }
     await this.enqueuePrompt({ ...origin, text, sourceIds })
   }
@@ -742,6 +776,10 @@ export class RemoteAssistantService {
     if (turn.cancelled) return
     const input = await stageIncoming(row.workspace, row.id, row.resource, this.gateway, turn.waitAbort.signal)
     if (turn.cancelled || !this.isBound(row.bindingId)) return
+    if (row.resource.caption) {
+      this.tasks.update(row.id, 'preparing', { input })
+      return this.runTurn(item, turn)
+    }
     const receipt = `#${row.id} 已保存 ${input.name}（${Math.ceil(input.size / 1024)} KB）。请在 15 分钟内发送处理要求，或用 /use ${row.id} 说明要求。`
     item.delivery = { chunks: [receipt], key: randomUUID(), index: 0 }
     this.tasks.update(row.id, 'delivering', { input, text: '附件 · ' + input.name, delivery: structuredClone(item.delivery) })
@@ -1139,7 +1177,7 @@ ${this.lastError}`, `err-${item.id}`)
     const sc = this.getSessionController()
     if (!sc) throw new Error('当前 DSH 未提供 Session 控制服务。')
     const row = this.tasks.rows.get(item.taskId)
-    const inputs = []
+    const inputs = row.resource?.caption ? [await inputPath(row)] : []
     for (const id of row.sourceIds || []) {
       const source = this.tasks.rows.get(id)
       if (!source?.input || source.bindingId !== row.bindingId || source.workspace !== row.workspace) {
@@ -1261,26 +1299,32 @@ ${this.lastError}`, `err-${item.id}`)
     }
     if (turn.cancelled) return
     const reply = [answer || (!files.length ? '任务已经结束，但工作助理没有返回文本结果。' : ''),
-      files.length ? this.fileList({ id: row.id, files }) : '',
+
       skipped ? '部分成果无法回传，请在电脑端查看。' : ''].filter(Boolean).join('\n\n')
     if (item.project) await this.projects.check(item.project,item.bindingId,sessionId)
     if (turn.cancelled) return
     const prefix = item.project ? '#' + row.id + ' ' + item.project.alias + ' · ' + row.batchId + '\n' : ''
+    const chunks = splitRemoteText(reply, OUT_TEXT_LIMIT - prefix.length).map(chunk => prefix + chunk)
     item.delivery = {
-      chunks: splitRemoteText(reply, OUT_TEXT_LIMIT-prefix.length).map(chunk=>prefix+chunk),
+      chunks,
+      ...(files.length ? { cardIndex: chunks.length } : {}),
       key: randomUUID(), index: 0,
     }
+    if (files.length) chunks.push('\n\n' + prefix + this.fileList({ id: row.id, files }))
     this.tasks.update(item.taskId, 'delivering', { files, delivery: structuredClone(item.delivery) })
     await this.deliver(item, turn)
   }
 
   async deliver(item, turn) {
     const delivery = item.delivery
+    const resource = this.tasks.rows.get(item.taskId)?.resource
+    const format = resource && !resource.caption ? 'text' : 'markdown'
     while (delivery.index < delivery.chunks.length) {
       if (turn.cancelled || !this.isBound(item.bindingId)) return
       if (!this.gateway) throw new Error('飞书通道尚未连接。')
       await this.gateway.sendMessage({
         chatId: item.chatId, text: delivery.chunks[delivery.index],
+        format: delivery.index === delivery.cardIndex ? 'card' : format,
         idempotencyKey: `${delivery.key}-${delivery.index}`,
       })
       if (turn.cancelled) return

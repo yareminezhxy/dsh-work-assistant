@@ -524,6 +524,7 @@ test('only listed task outputs can be sent, by explicit action, to the original 
   await f.send('生成报告')
   await f.idle()
   assert.equal(f.remote.tasks.detail(1).files.length, 1)
+  assert.equal(f.gateway.sent.at(-1).format, 'card')
   await f.send('/preview 1 1')
   assert.match(f.gateway.sent.at(-1).text, /预览.*报告.csv\n1,2/)
   assert.equal(sent.length, 0)
@@ -576,4 +577,40 @@ test('CLI resource lookup checks the message ID and the image sender uses a rela
   assert.equal(image.path, './x.png')
   await gateway.sendAttachment({ name: '图.png', type: 'image', chatId: 'oc_test', idempotencyKey: 'id' })
   assert.deepEqual(calls[2], ['+messages-send', '--chat-id', 'oc_test', '--image', './图.png', '--idempotency-key', 'id'])
+})
+
+test('Feishu Markdown is encoded as a post, while previews remain literal', async () => {
+  const { messageArgs } = await import('../src/host/remote/feishu-cli.js')
+  const text = '**bold**\n- item'
+  const args = messageArgs(text, 'markdown')
+  assert.equal(args[1], 'post')
+  assert.deepEqual(JSON.parse(args[3]).zh_cn.content, [[{ tag: 'md', text }]])
+  assert.deepEqual(messageArgs(text), ['--text', text])
+  assert.equal(messageArgs(text, 'card')[1], 'interactive')
+})
+
+test('a caption and its image run together, follow-ups clarify ambiguous references', async t => {
+  const f = await connected(t)
+  const fs = await import('node:fs/promises')
+  f.gateway.downloadAttachment = async ({ cwd }) => {
+    const path = join(cwd, 'download')
+    await fs.writeFile(path, Buffer.from('89504e470d0a1a0a','hex'))
+    return { path }
+  }
+  const post = uploadEvent('post', '', 'om_photo')
+  post.content += ' 描述这张图片'
+  await f.remote.handleEvent(post)
+  await f.idle()
+  assert.equal(f.sessionController.prompts.length, 1)
+  assert.match(f.sessionController.prompts[0].content[1].text, /image.png/)
+  assert.equal(f.gateway.sent.at(-1).format, 'markdown')
+  await f.send('再看刚才那张图片')
+  await f.idle()
+  assert.deepEqual(f.remote.tasks.detail(2).sourceIds, [1])
+  await f.remote.handleEvent({ ...post, message_id: 'om_photo2', event_id: 'evt2' })
+  await f.idle()
+  await f.send('再看刚才那张图片')
+  await f.idle()
+  assert.match(f.gateway.sent.at(-1).text, /多个匹配/)
+  await f.store.flush()
 })

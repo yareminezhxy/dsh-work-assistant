@@ -203,7 +203,9 @@ export class FeishuCliGateway {
     const result = await this.resourceCommand(['+messages-mget', '--message-ids', messageId,
       '--no-reactions', '--download-resources'], cwd, signal)
     const message = result.messages?.find(m => m.message_id === messageId)
-    const resource = message?.resources?.find(r => r.message_id === messageId && r.type === type)
+    const matches = message?.resources?.filter(r => r.message_id === messageId && r.type === type)
+    if (matches?.length > 1) throw new Error('请将多张图片分开发送。')
+    const resource = matches?.[0]
     if (!resource?.local_path || resource.error) throw new Error('下载附件失败，请检查机器人读取消息权限。')
     return { path: resource.local_path, name: attachmentName(message.content) }
   }
@@ -214,14 +216,14 @@ export class FeishuCliGateway {
       '--idempotency-key', idempotencyKey], cwd, signal)
   }
 
-  /** Send one plain-text message through the bot identity. */
-  async sendMessage({ chatId, text, idempotencyKey }) {
+
+  async sendMessage({ chatId, text, idempotencyKey, format }) {
     if (typeof chatId !== 'string' || chatId.length === 0) throw new Error('缺少飞书会话 ID。')
     if (typeof text !== 'string' || text.length === 0) throw new Error('不能发送空消息。')
     const args = [
       'im', '+messages-send', '--as', 'bot',
       '--chat-id', chatId,
-      '--text', text,
+      ...messageArgs(text, format),
     ]
     if (typeof idempotencyKey === 'string' && idempotencyKey.length > 0) {
       args.push('--idempotency-key', idempotencyKey.slice(0, 50))
@@ -250,4 +252,18 @@ export class FeishuCliGateway {
       })
     })
   }
+}
+
+// Explicit JSON avoids the CLI's automatic Markdown image downloads.
+export function messageArgs(text, format) {
+  if (format === 'card') {
+    const card = { header: { template: 'blue', title: { tag: 'plain_text', content: '工作助理 · 任务成果' } },
+      elements: [{ tag: 'div', text: { tag: 'plain_text', content: text } }] }
+    return ['--msg-type', 'interactive', '--content', JSON.stringify(card)]
+  }
+  if (format === 'markdown') {
+    const post = { zh_cn: { content: [[{ tag: 'md', text }]] } }
+    return ['--msg-type', 'post', '--content', JSON.stringify(post)]
+  }
+  return ['--text', text]
 }
