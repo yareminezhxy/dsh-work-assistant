@@ -460,6 +460,14 @@ function uploadEvent(type, name, id, options = {}) {
     { messageId: id, ...options }), message_type: type }
 }
 
+test('rich messages return guidance without executing embedded instructions', async t => {
+  const f = await connected(t)
+  await f.remote.handleEvent(uploadEvent('post', '', 'om_post'))
+  assert.match(f.gateway.sent.at(-1).text, /单独发送/)
+  assert.equal(f.remote.tasks.rows.size, 0)
+  await f.store.flush()
+})
+
 test('Feishu attachment intake is scoped, deduplicated and attached to the following text only', async t => {
   const f = await connected(t)
   const fs = await import('node:fs/promises')
@@ -516,6 +524,9 @@ test('only listed task outputs can be sent, by explicit action, to the original 
   await f.send('生成报告')
   await f.idle()
   assert.equal(f.remote.tasks.detail(1).files.length, 1)
+  await f.send('/preview 1 1')
+  assert.match(f.gateway.sent.at(-1).text, /预览.*报告.csv\n1,2/)
+  assert.equal(sent.length, 0)
   await f.send('/files 1')
   assert.match(f.gateway.sent.at(-1).text, /报告.csv/)
   await f.send('/send 1 1', { senderId: 'other', chatId: 'other-chat' })

@@ -26,6 +26,7 @@ const HELP_TEXT = [
   '/stop    停止当前任务，清空待确认和排队消息',
   '直接发送图片或文件，再发文字说明处理要求。',
   '/use 12,13 汇总数据   指定已接收的附件',
+  '/preview 14 1   在聊天中预览文本或图片',
   '/files 14   列出任务成果',
   '/send 14 1   发送第 1 个成果到此私聊',
   '/tasks   查看最近 10 个任务及编号',
@@ -88,7 +89,7 @@ export function normalizeFeishuEvent(raw) {
   const messageType = typeof raw.message_type === 'string' ? raw.message_type : ''
   const chatType = typeof raw.chat_type === 'string' ? raw.chat_type : ''
   const senderType = typeof raw.sender_type === 'string' ? raw.sender_type : ''
-  if (!['text', 'image', 'file'].includes(messageType) || chatType !== 'p2p' || senderType !== 'user') return null
+  if (!['text', 'image', 'file', 'post'].includes(messageType) || chatType !== 'p2p' || senderType !== 'user') return null
   if (messageType !== 'text' && (typeof raw.message_id !== 'string' || !/^om_[\w-]+$/.test(raw.message_id))) return null
   return {
     eventId: typeof raw.event_id === 'string' ? raw.event_id : '',
@@ -593,6 +594,9 @@ export class RemoteAssistantService {
     this.persistQuietly()
 
     const origin = { bindingId: binding.id, chatId: binding.chatId, userId: binding.userId, messageId: event.messageId }
+    if (event.messageType === 'post') {
+      return this.safeSend(binding.chatId, '图文或富文本消息尚未处理。请先单独发送图片或文件，再发纯文字说明。多张图片可以连续发送。', event.messageId)
+    }
     if (incoming) {
       const resource = { messageId: event.messageId, type: event.messageType, name: attachmentName(event.text) }
       return this.enqueuePrompt({ ...origin, text, resource })
@@ -608,14 +612,14 @@ export class RemoteAssistantService {
       } catch {}
       return this.safeSend(origin.chatId,'项目命令未执行，请核对授权和参数。','project-'+origin.messageId)
     }
-    const fileCommand = /^\/(files|send)\s+#?(\d+)(?:\s+(\d+))?$/i.exec(text)
+    const fileCommand = /^\/(files|send|preview)\s+#?(\d+)(?:\s+(\d+))?$/i.exec(text)
     if (fileCommand) {
       const row = this.tasks.rows.get(Number(fileCommand[2]))
       try {
         if (!row || row.bindingId !== binding.id || !this.canReadTask(row) || !row.files?.length) throw new AssistantInputError('没有可回传的成果。')
         if (fileCommand[1].toLowerCase() === 'files') {
           await this.safeSend(binding.chatId, this.fileList(row), 'files')
-        } else await this.sendTaskFile(row, Number(fileCommand[3]))
+        } else await this.sendTaskFile(row, Number(fileCommand[3]), fileCommand[1].toLowerCase() === 'preview')
       } catch (e) {
         if (this.isBound(binding.id)) await this.safeSend(binding.chatId, e.message, 'file-error')
       }
@@ -707,10 +711,10 @@ export class RemoteAssistantService {
   fileList(row) {
     return [`#${row.id} 成果（按编号回传）：`,
       ...row.files.map((file, i) => `${i + 1}. ${file.name} · ${Math.ceil(file.size / 1024)} KB`),
-      `发送 /send ${row.id} 1 获取第 1 个文件。`].join('\n')
+      `预览文本或图片 /preview ${row.id} 1，发送 /send ${row.id} 1 获取第 1 个文件。`].join('\n')
   }
 
-  async sendTaskFile(row, number) {
+  async sendTaskFile(row, number, preview = false) {
     const remote = this.store.state.remote
     const binding = remote.bindings.find(b => b.id === row.bindingId)
     if (!this.isBound(row.bindingId) || !this.gateway || (row.project ? !this.canReadTask(row) : row.workspace !== remote.workspace) ||
@@ -724,7 +728,7 @@ export class RemoteAssistantService {
     try {
       if (row.project) await this.projects.check(row.project,row.bindingId,row.sessionId)
       else if (remote.workspaceId) await this.validateNativeForTask()
-      await sendOutput(row, number, this.gateway, binding.chatId, controller.signal)
+      await sendOutput(row, number, this.gateway, binding.chatId, controller.signal, preview)
     } catch (error) {
       if (error instanceof AssistantInputError) throw error
       throw new AssistantInputError('回传失败，请检查文件是否存在、通道及机器人权限。')
