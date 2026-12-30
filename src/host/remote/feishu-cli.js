@@ -229,7 +229,7 @@ export class FeishuCliGateway {
   }
 
 
-  async sendMessage({ chatId, text, idempotencyKey, format, files, taskId }) {
+  async sendMessage({ chatId, text, idempotencyKey, format, files, taskId, signal }) {
     if (typeof chatId !== 'string' || chatId.length === 0) throw new Error('缺少飞书会话 ID。')
     if (typeof text !== 'string' || text.length === 0) throw new Error('不能发送空消息。')
     const args = [
@@ -243,7 +243,7 @@ export class FeishuCliGateway {
     await new Promise((resolve, reject) => {
       let child
       try {
-        child = this.spawn(this.command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: this.env })
+        child = this.spawn(this.command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: this.env, signal, timeout: 90000 })
       } catch (error) {
         reject(error)
         return

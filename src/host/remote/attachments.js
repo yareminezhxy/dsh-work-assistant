@@ -135,7 +135,7 @@ export async function sendOutput(row, number, gateway, chatId, signal, preview =
     const chars = Array.from(text)
     const suffix = chars.length > 1500 || data.length > 8192 ? '　（已截断）' : ''
     signal.throwIfAborted()
-    return gateway.sendMessage({ chatId, idempotencyKey: randomUUID(),
+    return gateway.sendMessage({ chatId, signal, idempotencyKey: randomUUID(),
       text: ['预览 · ' + file.name + suffix, chars.slice(0, 1500).join('') || '（空文件）',
         '/send ' + row.id + ' ' + number + ' 获取原件'].join('\n') })
   }
