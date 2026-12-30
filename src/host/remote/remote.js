@@ -572,6 +572,7 @@ export class RemoteAssistantService {
   }
 
   async handleEvent(raw) {
+    if (raw?.type === 'card.action.trigger') return this.handleCardAction(raw)
     const event = normalizeFeishuEvent(raw)
     if (!event || !event.messageId && !event.eventId) return
     if (!event.chatId || !event.senderId) return
@@ -752,6 +753,34 @@ export class RemoteAssistantService {
     return [`#${row.id} 成果（按编号回传）：`,
       ...row.files.map((file, i) => `${i + 1}. ${file.name} · ${Math.ceil(file.size / 1024)} KB`),
       `回复「预览 #${row.id} 第1个」查看内容，或 /send ${row.id} 1 获取原件。`].join('\n')
+  }
+
+  async handleCardAction(raw) {
+    const remote = this.store.state.remote
+    if (!remote.enabled || this.stopping || raw.action_tag !== 'button' || raw.host !== 'im_message') return
+    if (typeof raw.event_id !== 'string' || !raw.event_id || raw.event_id.length > 250) return
+    const binding = remote.bindings.find(b => b.platform === 'feishu' && b.enabled &&
+      b.userId === raw.operator_id && b.chatId === raw.chat_id)
+    if (!binding || typeof raw.action_value !== 'string' || raw.action_value.length > 1024) return
+    let action
+    try { action = JSON.parse(raw.action_value) } catch { return }
+    if (action?.source !== 'work-assistant-output' || !['preview', 'send'].includes(action.operation) ||
+      !Number.isSafeInteger(action.taskId) || !Number.isSafeInteger(action.number)) return
+    const row = this.tasks.rows.get(action.taskId)
+    if (!row || row.bindingId !== binding.id || !this.canReadTask(row)) return
+    const key = 'card:' + raw.event_id
+    const now = this.now()
+    remote.recentEvents = remote.recentEvents.filter(entry => now - entry.at < EVENT_TTL_MS)
+    if (remote.recentEvents.some(entry => entry.id === key)) return
+    remote.recentEvents.push({ id: key, at: now })
+    if (remote.recentEvents.length > 500) remote.recentEvents.shift()
+    try {
+      await this.persistOrThrow()
+      await this.sendTaskFile(row, action.number, action.operation === 'preview')
+    } catch (error) {
+      if (this.isBound(binding.id)) await this.safeSend(binding.chatId,
+        error instanceof AssistantInputError ? error.message : '卡片操作未完成，请重试。', key)
+    }
   }
 
   async sendTaskFile(row, number, preview = false) {
@@ -1333,6 +1362,7 @@ ${this.lastError}`, `err-${item.id}`)
       await this.gateway.sendMessage({
         chatId: item.chatId, text: delivery.chunks[delivery.index],
         format: delivery.index === delivery.cardIndex ? 'card' : format,
+        ...(delivery.index === delivery.cardIndex ? { taskId: item.taskId, files: this.tasks.rows.get(item.taskId)?.files } : {}),
         idempotencyKey: `${delivery.key}-${delivery.index}`,
       })
       if (turn.cancelled) return

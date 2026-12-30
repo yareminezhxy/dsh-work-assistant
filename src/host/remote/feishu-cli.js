@@ -13,7 +13,7 @@ export function attachmentName(content) {
 }
 
 const EVENT_KEY = 'im.message.receive_v1'
-const READY_MARKER = `[event] ready event_key=${EVENT_KEY}`
+const CARD_EVENT_KEY = 'card.action.trigger'
 
 /** Resolve the Lark CLI shipped with the DSH profile, or an explicit override. */
 export function resolveLarkCliPath(env = process.env) {
@@ -62,6 +62,8 @@ export class FeishuCliGateway {
     this.command = options.command ?? resolveLarkCliPath()
     this.env = options.env ?? process.env
     this.spawn = options.spawn ?? nodeSpawn
+    this.eventKey = options.eventKey ?? EVENT_KEY
+    this.cardListener = undefined
     this.onEvent = options.onEvent ?? (() => {})
     this.onStatus = options.onStatus ?? (() => {})
     this.log = options.log ?? console
@@ -75,6 +77,13 @@ export class FeishuCliGateway {
     if (this.child) return
     this.stopping = false
     this.ready = false
+    if (this.eventKey === EVENT_KEY) {
+      this.cardListener = new FeishuCliGateway({
+        command: this.command, env: this.env, spawn: this.spawn, log: this.log,
+        eventKey: CARD_EVENT_KEY, onEvent: this.onEvent,
+      })
+      void this.cardListener.start().catch(() => {})
+    }
     return await new Promise((resolve, reject) => {
       let settled = false
       const finishReady = () => {
@@ -93,7 +102,7 @@ export class FeishuCliGateway {
       }
       let child
       try {
-        child = this.spawn(this.command, ['event', 'consume', EVENT_KEY, '--as', 'bot'], {
+        child = this.spawn(this.command, ['event', 'consume', this.eventKey, '--as', 'bot'], {
           stdio: ['pipe', 'pipe', 'pipe'],
           env: this.env,
         })
@@ -125,7 +134,7 @@ export class FeishuCliGateway {
         const lines = errBuffer.split('\n')
         errBuffer = lines.pop() ?? ''
         for (const line of lines) {
-          if (line.includes(READY_MARKER)) finishReady()
+          if (line.includes(`[event] ready event_key=${this.eventKey}`)) finishReady()
           else if (line.trim().length > 0) lastStderrLine = line
         }
       })
@@ -152,6 +161,9 @@ export class FeishuCliGateway {
   async stop() {
     this.stopping = true
     clearTimeout(this.readyTimer)
+    const cardListener = this.cardListener
+    this.cardListener = undefined
+    if (cardListener) await cardListener.stop()
     const child = this.child
     this.child = undefined
     this.ready = false
@@ -217,13 +229,13 @@ export class FeishuCliGateway {
   }
 
 
-  async sendMessage({ chatId, text, idempotencyKey, format }) {
+  async sendMessage({ chatId, text, idempotencyKey, format, files, taskId }) {
     if (typeof chatId !== 'string' || chatId.length === 0) throw new Error('缺少飞书会话 ID。')
     if (typeof text !== 'string' || text.length === 0) throw new Error('不能发送空消息。')
     const args = [
       'im', '+messages-send', '--as', 'bot',
       '--chat-id', chatId,
-      ...messageArgs(text, format),
+      ...messageArgs(text, format, this.cardListener?.ready ? files : undefined, taskId),
     ]
     if (typeof idempotencyKey === 'string' && idempotencyKey.length > 0) {
       args.push('--idempotency-key', idempotencyKey.slice(0, 50))
@@ -255,10 +267,21 @@ export class FeishuCliGateway {
 }
 
 // Explicit JSON avoids the CLI's automatic Markdown image downloads.
-export function messageArgs(text, format) {
+export function messageArgs(text, format, files, taskId) {
   if (format === 'card') {
     const card = { header: { template: 'blue', title: { tag: 'plain_text', content: '工作助理 · 任务成果' } },
       elements: [{ tag: 'div', text: { tag: 'plain_text', content: text } }] }
+    if (files?.length) {
+      for (const [index, file] of files.entries()) {
+        const actions = ['preview', 'send'].map(operation => ({
+          tag: 'button', text: { tag: 'plain_text', content: operation === 'preview' ? '预览' : '获取原件' },
+          type: operation === 'preview' ? 'primary' : 'default',
+          value: { source: 'work-assistant-output', operation, taskId, number: index + 1 },
+        }))
+        card.elements.push({ tag: 'div', text: { tag: 'plain_text', content: file.name } },
+          { tag: 'action', actions })
+      }
+    }
     return ['--msg-type', 'interactive', '--content', JSON.stringify(card)]
   }
   if (format === 'markdown') {

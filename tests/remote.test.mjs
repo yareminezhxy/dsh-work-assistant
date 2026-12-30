@@ -538,7 +538,16 @@ test('only listed task outputs can be sent, by explicit action, to the original 
   await f.send('/send 1 ../../secret')
   await assert.rejects(f.remote.act('remote-task-send', { id: 1, number: 1 }))
   assert.equal(sent.length, 0)
-  await f.send('/send 1 1')
+  const cardEvent = {
+    type: 'card.action.trigger', action_tag: 'button', host: 'im_message', event_id: 'demo-click',
+    chat_id: 'oc_owner', operator_id: 'ou_owner',
+    action_value: JSON.stringify({ source: 'work-assistant-output', taskId: 1, number: 1, operation: 'send' }),
+  }
+  await f.remote.handleEvent({ ...cardEvent, operator_id: 'ou_other' })
+  await f.remote.handleEvent({ ...cardEvent, chat_id: 'oc_other' })
+  assert.equal(sent.length, 0)
+  await f.remote.handleEvent(cardEvent)
+  await f.remote.handleEvent(cardEvent)
   assert.deepEqual(sent, [['oc_owner', '报告.csv', 'file', '1,2']])
   await restartTasks(f)
   await f.remote.act('remote-task-send', { id: 1, number: 1, confirm: true })
@@ -590,7 +599,13 @@ test('Feishu Markdown is encoded as a post, while previews remain literal', asyn
   assert.equal(args[1], 'post')
   assert.deepEqual(JSON.parse(args[3]).zh_cn.content, [[{ tag: 'md', text }]])
   assert.deepEqual(messageArgs(text), ['--text', text])
-  assert.equal(messageArgs(text, 'card')[1], 'interactive')
+  const plainCard = JSON.parse(messageArgs(text, 'card')[3])
+  assert.equal(plainCard.elements.length, 1)
+  const interactiveCard = JSON.parse(messageArgs(text, 'card', [{ name: 'demo.csv' }], 17)[3])
+  assert.deepEqual(interactiveCard.elements[2].actions.map(a => a.value), [
+    { source: 'work-assistant-output', operation: 'preview', taskId: 17, number: 1 },
+    { source: 'work-assistant-output', operation: 'send', taskId: 17, number: 1 },
+  ])
 })
 
 test('a caption and its image run together, follow-ups clarify ambiguous references', async t => {
