@@ -131,7 +131,7 @@ test('Feishu normalization only accepts private text messages from users and spl
   }], 'c1'), 'ls')
 })
 
-test('binding, a single remote conversation, prompt result and approval round trip', async () => {
+test('binding, a single remote conversation, prompt result and approval round trip', async t => {
   const f = fixture()
   try {
     f.store.updateRemote({ workspace: join(f.dir, 'workspace') })
@@ -153,7 +153,7 @@ test('binding, a single remote conversation, prompt result and approval round tr
     assert.equal(f.store.state.remote.bindings.length, 1)
 
     await f.remote.handleEvent(feishuEvent('帮我整理本周周报', { messageId: 'om_work' }))
-    await flush()
+    await t.waitFor(() => assert.ok(!f.remote.draining && !f.remote.queue.length), { timeout: 3000, interval: 5 })
     assert.equal(f.sessionController.prompts.length, 1)
     assert.equal(f.sessionController.prompts[0].content[0].text, '帮我整理本周周报')
     assert.equal(f.store.state.remote.sessionId, 'session-remote-1')
@@ -184,7 +184,7 @@ test('binding, a single remote conversation, prompt result and approval round tr
     assert.equal(changed.newSession, true)
     assert.equal(f.store.state.remote.sessionId, '')
     await f.remote.handleEvent(feishuEvent('在新的工作目录继续', { messageId: 'om_work_2' }))
-    await flush()
+    await t.waitFor(() => assert.ok(!f.remote.draining && !f.remote.queue.length), { timeout: 3000, interval: 5 })
     assert.equal(f.sessionController.createCalls.length, 2)
     assert.equal(f.sessionController.createCalls[1].cwd, secondWorkspace)
     assert.equal(f.store.state.remote.sessionId, 'session-remote-2')
